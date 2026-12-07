@@ -91,7 +91,7 @@ def _candidates(output_dir, safe_title, ext):
     base = output_dir / f"{safe_title}{ext}"
     if base.exists():
         found.append((1, base))
-    pattern = re.compile(re.escape(safe_title) + r'-(\d+)' + re.escape(ext) + '$')
+    pattern = re.compile(re.escape(safe_title) + r'-([2-9]|[1-9]\d+)' + re.escape(ext) + '$')
     if output_dir.is_dir():
         for p in output_dir.iterdir():
             m = pattern.match(p.name)
