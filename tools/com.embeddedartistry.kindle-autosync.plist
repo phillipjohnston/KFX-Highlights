@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.embeddedartistry.kindle-autosync</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/phillip/Applications/Kindle Autosync.app/Contents/MacOS/applet</string>
+	</array>
+	<key>StandardErrorPath</key>
+	<string>/Users/phillip/Library/Logs/kindle-autosync.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/phillip/Library/Logs/kindle-autosync.log</string>
+	<key>StartOnMount</key>
+	<true/>
+</dict>
+</plist>
