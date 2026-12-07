@@ -6,6 +6,7 @@ repository) to decode the KFX container. It converts the book into a JSON
 structure with content and position information and then maps the annotation
 positions directly onto that content.
 """
+import base64
 import csv
 import json
 import re
@@ -49,6 +50,91 @@ def load_content_sections(kfx_path):
     if sections:
         sections[-1]["length"] = len(sections[-1]["content"])
     return sections
+
+
+EDITION_MISMATCH_EXIT = 3
+
+
+def _decode_position(pos):
+    """Split a Kindle position 'AVUFAADZAQAA:54485' into (eid, eid_offset, pid).
+
+    The base64 part encodes a version byte, then the content fragment ID (eid)
+    and the character offset within it, each as uint32 little-endian. The
+    number after the colon is the linear position in the reader's edition.
+    eid/eid_offset are None when the base64 part is absent or unreadable.
+    """
+    b64, _, linear = pos.rpartition(":")
+    try:
+        raw = base64.b64decode(b64) if b64 else b""
+    except ValueError:
+        raw = b""
+    if len(raw) >= 9 and raw[0] == 1:
+        return (int.from_bytes(raw[1:5], "little"),
+                int.from_bytes(raw[5:9], "little"), int(linear))
+    return None, None, int(linear)
+
+
+MISMATCH_MIN_HIGHLIGHTS = 5
+MISMATCH_BOUNDARY_THRESHOLD = 0.6
+
+
+def check_edition(book, sections, annotations):
+    """Detect a book file that is a different edition from the one read.
+
+    Annotation positions are linear positions in the reader's edition. In a
+    different build (typically an unlocked Calibre copy) they can land
+    mid-word, producing garbled highlights. Two signals:
+
+    1. Each position also encodes a content fragment ID (eid) + offset. If
+       those resolve to the same linear position in this file, the positions
+       are confirmed. Fragment IDs are renumbered between builds, so a miss
+       or disagreement proves nothing by itself — positions are never
+       remapped through them.
+    2. Kindle highlights snap to word starts. If too few highlight starts
+       fall on a word boundary, the positions don't fit this text.
+
+    Returns (ok, detail) where detail summarises the evidence.
+    """
+    by_eid = {}
+    for c in book.collect_content_position_info():
+        by_eid.setdefault(c.eid, []).append(c)
+
+    confirmed = contradicted = 0
+    for a in annotations:
+        eid, off, linear = _decode_position(a["startPosition"])
+        if eid is None:
+            continue
+        for c in by_eid.get(eid, []):
+            if c.eid_offset <= off < c.eid_offset + max(c.length, 1):
+                if c.pid + off - c.eid_offset == linear:
+                    confirmed += 1
+                else:
+                    contradicted += 1
+                break
+    if confirmed and confirmed >= contradicted:
+        return True, f"{confirmed} positions confirmed by content IDs"
+
+    def char_at(pid):
+        for sec in sections:
+            if sec["position"] <= pid < sec["position"] + sec["length"]:
+                i = pid - sec["position"]
+                return sec["content"][i] if i < len(sec["content"]) else ""
+        return ""
+
+    starts = [int(a["startPosition"].rpartition(":")[2]) for a in annotations]
+    at_boundary = total = 0
+    for pid in starts:
+        ch = char_at(pid)
+        if not ch:
+            continue
+        total += 1
+        if not (ch.isalnum() and char_at(pid - 1).isalnum()):
+            at_boundary += 1
+    if total < MISMATCH_MIN_HIGHLIGHTS:
+        return True, f"too few highlights ({total}) to check"
+    rate = at_boundary / total
+    detail = f"{at_boundary} of {total} highlights start on a word boundary ({rate:.0%})"
+    return rate >= MISMATCH_BOUNDARY_THRESHOLD, detail
 
 
 def extract_text(sections, start, end):
@@ -378,6 +464,17 @@ def main():
 
     sections = load_content_sections(kfx_file)
     meta = yj_book.YJ_Book(kfx_file).get_metadata()
+    # Refuse to write garbled output when this book file is a different
+    # edition from the one the annotations were made in.
+    # Separate instance: decode_book() leaves state that breaks get_metadata()
+    pos_book = yj_book.YJ_Book(kfx_file)
+    pos_book.decode_book()
+    ok, detail = check_edition(pos_book, sections, annotations)
+    if not ok:
+        print(f"EDITION-MISMATCH: {Path(kfx_file).name} appears to be a different "
+              f"edition from the one that was read: {detail}. No output written.",
+              file=sys.stderr)
+        sys.exit(EDITION_MISMATCH_EXIT)
     pages, toc = load_navigation(kfx_file)
 
     def page_for_pid(pid):

@@ -118,6 +118,8 @@ python extract_highlights.py --calibre-library "/path/to/Calibre Library" --rema
 
 By default, only DRM-flagged books are matched, plus previously successful books whose annotation file (or Calibre book file) is newer than at the last extraction — so re-running after `--kindle --import-metadata` picks up new highlights without `--reprocess`. Changed books have their output file regenerated in full. Use `--all-books` to also include books that were already successfully processed from the Kindle — useful if you want to re-extract using the Calibre version instead.
 
+**Edition mismatch detection**: Annotations store positions in the edition that was read. If the Calibre copy is a different build, those positions can land mid-word and produce garbled highlights. Before writing output, the KFX extractor checks the positions against the book file: first via the content-fragment ID each position encodes (a match confirms the positions; IDs are renumbered between builds, so a miss proves nothing and positions are never remapped through them), then by checking that highlights start on word boundaries (Kindle highlights snap to words). If fewer than 60% of at least 5 highlights do, the book fails with `calibre-edition-mismatch` and existing output is left untouched. The fix is a Calibre copy of the exact Kindle edition (same ASIN). AZW3 sources aren't checked.
+
 #### Recovering missing output files
 
 If the sync state shows books as successfully processed but their output files are missing (e.g. after moving the `output/` directory), use `--reprocess-missing` to regenerate only those files without reprocessing everything:

@@ -24,6 +24,10 @@ except ImportError:
     HAS_YAML = False
 
 
+class EditionMismatchError(subprocess.CalledProcessError):
+    """Raised when the book file is a different edition from the annotations'."""
+
+
 class DRMError(Exception):
     """Raised when extraction fails due to DRM protection."""
     def __init__(self, message, highlights=0, notes=0):
@@ -447,6 +451,9 @@ def process_pair(book_file, annotation_file, script_dir, output_dir, quiet=False
                 if m:
                     n_highlights, n_notes = int(m.group(1)), int(m.group(2))
         else:
+            if "EDITION-MISMATCH" in (result.stderr or ""):
+                print(result.stderr, end="", file=sys.stderr)
+                raise EditionMismatchError(result.returncode, extract_cmd)
             # kfxlib raises exceptions containing "DRM" for encrypted content
             if "DRM" in (result.stderr or ""):
                 if result.stderr:
@@ -1310,6 +1317,14 @@ def run_calibre_matching(args, script_dir, sync_state, output_dir):
             record["last_attempt"] = datetime.now(timezone.utc).isoformat()
             record["error"] = "calibre-kfx-drm"
             record["calibre_kfx_path"] = str(m["kfx_path"])
+            books[m["stem"]] = record
+        except EditionMismatchError:
+            print("  -> FAILED: Calibre copy is a different edition from the Kindle's; "
+                  "existing output left untouched")
+            failed.append(m)
+            record = books.get(m["stem"], {})
+            record["last_attempt"] = datetime.now(timezone.utc).isoformat()
+            record["error"] = "calibre-edition-mismatch"
             books[m["stem"]] = record
         except subprocess.CalledProcessError as e:
             print(f"  -> FAILED (exit code {e.returncode})")
