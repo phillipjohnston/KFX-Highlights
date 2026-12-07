@@ -104,6 +104,10 @@ To prevent specific books from being rematched (e.g., if you've manually set a c
 }
 ```
 
+### Output file naming
+
+Output files are named after the book title. Each file records the book's `source_id` (the ASIN, or the Kindle filename stem for personal documents): YAML frontmatter in Markdown, a `<meta name='source-id'>` tag in HTML, a top-level field in JSON. Re-extracting a book overwrites its own file in place. When a different book has the same title (e.g. several translations of *The Odyssey*), it gets the next free `-2`, `-3`, … file instead. Files written before `source_id` existed are adopted by the first book with a matching author line. CSV has nowhere to store the identifier, so CSV files always use that legacy rule.
+
 ### Useful flags
 
 - `-f {html,md,json,csv}` — Output format (default: html). Markdown for note-taking apps, JSON/CSV for programmatic use.
@@ -175,6 +179,7 @@ Four scripts form a pipeline:
 - **`extract_highlights.py`** — Entry point. Orchestrates the pipeline by calling `krds.py` then `extract_highlights_kfxlib.py` (for KFX) or `extract_highlights_azw3.py` (for AZW3) as subprocesses. Supports single-pair mode (explicit arguments) or bulk mode (scans `input/` for paired files).
 - **`krds.py`** — Third-party KRDS parser (GPL v3, by John Howell). Deserializes Kindle binary annotation files (`.yjr`, `.azw3f`, `.azw3r`, etc.) into JSON. Contains `KindleReaderDataStore` which handles the binary format, and `Deserializer` for low-level unpacking.
 - **`extract_highlights_kfxlib.py`** — KFX extraction logic. Uses the `kfxlib` library (from bundled `KFX Input.zip` or extracted `kfxlib_extracted/` directory) to decode KFX book content. Maps annotation positions from the JSON onto book content sections, resolves page numbers and TOC sections, and generates styled HTML or Markdown output.
+- **`output_identity.py`** — Stdlib-only helper shared by the orchestrator and the kfxlib extractor. Derives a book's `source_id` and resolves which output file it owns (see Output file naming).
 - **`extract_highlights_azw3.py`** — AZW3 extraction logic. Runs under Calibre's Python environment (via `calibre-debug -e`). Uses Calibre's `MobiReader` for MOBI decompression and KindleUnpack's `K8Processor` to reconstruct KF8 Flow 0 content (via skeleton/fragment/FDST processing). Maps byte-offset annotation positions to this assembled text and outputs intermediate JSON to stdout. The orchestrator handles formatting.
 
 ## Key Dependencies

@@ -169,6 +169,10 @@ All modes will:
 
 Output goes to `output/`.
 
+### Output file naming
+
+Output files are named after the book title. Each file records the book's `source_id` (the ASIN, or the Kindle filename stem for personal documents): YAML frontmatter in Markdown, a `<meta name='source-id'>` tag in HTML, a top-level field in JSON. Re-extracting a book overwrites its own file in place. When a different book has the same title (e.g. several translations of *The Odyssey*), it gets the next free `-2`, `-3`, … file instead. Files written before `source_id` existed are adopted by the first book with a matching author line. CSV has nowhere to store the identifier, so CSV files always use that legacy rule.
+
 ### Options
 
 | Flag | Description |

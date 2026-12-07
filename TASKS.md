@@ -47,7 +47,7 @@ This mismatch means `--skip-existing` checks for a different filename than what 
 
 For reliable incremental processing, use `--kindle` mode which maintains a sync state file (`.sync_state.json`) that tracks processed books by their actual metadata rather than filenames.
 
-**Update (2026-12-07)**: Collision numbering has been removed — output files are now overwritten in place, so re-extracting a book updates its existing file instead of creating `-2`, `-3`, … copies. Trade-off: two *different* books with identical titles now write to the same file (last one wins). Option B below would address that if it ever matters.
+**Update (2026-12-07)**: Resolved with Option B. Output files now carry a `source_id` (ASIN or Kindle stem), so the writer overwrites a book's own file and gives a different same-title book its own `-N` file (see `output_identity.py`). The `--skip-existing` problem above is unchanged.
 
 **Proposed Solutions for Discussion**:
 

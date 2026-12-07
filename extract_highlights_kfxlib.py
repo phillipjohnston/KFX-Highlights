@@ -13,6 +13,9 @@ import sys
 from pathlib import Path
 from html import escape
 
+from output_identity import (derive_source_id, html_meta, md_frontmatter,
+                             resolve_output_path)
+
 # Allow importing kfxlib either from the extracted folder or the bundled zip
 base_dir = Path(__file__).parent
 extracted = base_dir / "kfxlib_extracted"
@@ -200,7 +203,7 @@ def _load_css():
     return css_path.read_text(encoding="utf-8")
 
 
-def generate_html(title, authors, items, output_path, year=""):
+def generate_html(title, authors, items, output_path, year="", source_id=None):
     """Write highlights to an HTML file with simple Kindle Notebook styling."""
     style = f"<style type=\"text/css\">\n{_load_css()}</style>"
 
@@ -211,6 +214,7 @@ def generate_html(title, authors, items, output_path, year=""):
         "<html xmlns='http://www.w3.org/TR/1999/REC-html-in-xml' xml:lang='en' lang='en'>",
         "<head>",
         "<meta charset='UTF-8' />",
+        *html_meta(source_id),
         style,
         "<title></title>",
         "</head>",
@@ -270,9 +274,9 @@ def _format_citation_text(title, authors, year):
     return "".join(parts)
 
 
-def generate_markdown(title, authors, items, output_path, year=""):
+def generate_markdown(title, authors, items, output_path, year="", source_id=None):
     """Write highlights to a Markdown file."""
-    lines = [
+    lines = md_frontmatter(source_id) + [
         f"# {title}",
         "",
     ]
@@ -320,9 +324,10 @@ def generate_markdown(title, authors, items, output_path, year=""):
         f.write("\n".join(lines))
 
 
-def generate_json(title, authors, items, output_path, year=""):
+def generate_json(title, authors, items, output_path, year="", source_id=None):
     """Write highlights to a JSON file."""
     data = {
+        "source_id": source_id,
         "title": title,
         "authors": authors,
         "year": year,
@@ -332,7 +337,7 @@ def generate_json(title, authors, items, output_path, year=""):
         json.dump(data, f, indent=2, ensure_ascii=False)
 
 
-def generate_csv(title, authors, items, output_path, year=""):
+def generate_csv(title, authors, items, output_path, year="", source_id=None):
     """Write highlights to a CSV file."""
     fields = ["type", "text", "section", "chapter", "page", "location", "creationTime"]
     with open(output_path, "w", encoding="utf-8", newline="") as f:
@@ -350,6 +355,8 @@ def main():
     parser.add_argument("--output-dir", help="Directory for output file (default: same as KFX file)")
     parser.add_argument("-q", "--quiet", action="store_true",
                         help="suppress per-highlight output (show summary only)")
+    parser.add_argument("--source-id", type=str, default=None,
+                        help="stable book identifier (ASIN or Kindle stem) recorded in the output")
     parser.add_argument("--title", type=str, default=None,
                         help="override the book title in the output")
     parser.add_argument("-f", "--format", choices=["html", "md", "json", "csv"],
@@ -484,20 +491,17 @@ def main():
     else:
         output_dir = kfx_path.parent
 
-    output_file = output_dir / output_name
-
-    # Overwrite in place: re-extraction regenerates the full highlight set,
-    # so the existing file for this title is replaced rather than duplicated.
-    if output_file.exists() and not args.quiet:
-        print(f"Note: overwriting {output_name}", file=sys.stderr)
     authors = meta.authors or []
+    source_id = args.source_id or derive_source_id(kfx_path, args.json_file.removesuffix(".json"))
+    output_file = resolve_output_path(output_dir, safe_title, ext, source_id,
+                                      authors, quiet=args.quiet)
     generators = {
         "html": generate_html,
         "md": generate_markdown,
         "json": generate_json,
         "csv": generate_csv,
     }
-    generators[args.format](title, authors, highlights, output_file, year)
+    generators[args.format](title, authors, highlights, output_file, year, source_id)
     n_highlights = sum(1 for h in highlights if h["type"] == "highlight")
     n_notes = sum(1 for h in highlights if h["type"] == "note")
     print(f"Saved {n_highlights} highlights and {n_notes} notes to {output_file}")

@@ -14,6 +14,9 @@ from datetime import datetime, timezone
 from difflib import SequenceMatcher
 from pathlib import Path
 
+from output_identity import (derive_source_id, html_meta, md_frontmatter,
+                             resolve_output_path)
+
 try:
     import yaml
     HAS_YAML = True
@@ -202,7 +205,8 @@ def _is_mobi(book_file):
     return Path(book_file).suffix.lower() in (".mobi", ".azw")
 
 
-def _format_azw3_output(result_json, book_file, output_dir, fmt, title=None, quiet=False):
+def _format_azw3_output(result_json, book_file, output_dir, fmt, title=None, quiet=False,
+                        source_id=None):
     """Format AZW3 extraction results into the requested output format.
 
     The AZW3 extractor outputs JSON with {title, authors, year, items}.
@@ -232,17 +236,13 @@ def _format_azw3_output(result_json, book_file, output_dir, fmt, title=None, qui
 
     safe_title = re.sub(r'[<>:"/\\|?*]', '_', book_title)
     safe_title = re.sub(r'\s+', ' ', safe_title).strip()
-    output_name = safe_title + ext
-    output_file = output_dir / output_name
-
-    # Overwrite in place: re-extraction regenerates the full highlight set,
-    # so the existing file for this title is replaced rather than duplicated.
-    if output_file.exists() and not quiet:
-        print(f"Note: overwriting {output_name}", file=sys.stderr)
+    output_file = resolve_output_path(output_dir, safe_title, ext, source_id,
+                                      authors, quiet=quiet)
 
     if fmt == "json":
         with open(output_file, "w", encoding="utf-8") as f:
-            json.dump({"title": book_title, "authors": authors,
+            json.dump({"source_id": source_id,
+                       "title": book_title, "authors": authors,
                         "year": year, "items": items},
                        f, indent=2, ensure_ascii=False)
     elif fmt == "csv":
@@ -254,7 +254,7 @@ def _format_azw3_output(result_json, book_file, output_dir, fmt, title=None, qui
             writer.writeheader()
             writer.writerows(items)
     elif fmt == "md":
-        lines = [f"# {book_title}", ""]
+        lines = md_frontmatter(source_id) + [f"# {book_title}", ""]
         if authors:
             lines.append(f"**{', '.join(authors)}**")
             lines.append("")
@@ -295,7 +295,7 @@ def _format_azw3_output(result_json, book_file, output_dir, fmt, title=None, qui
             "  'http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd'>",
             "<html xmlns='http://www.w3.org/TR/1999/REC-html-in-xml' "
             "xml:lang='en' lang='en'>",
-            "<head>", "<meta charset='UTF-8' />", style,
+            "<head>", "<meta charset='UTF-8' />", *html_meta(source_id), style,
             "<title></title>", "</head>", "<body>",
             "<div class='bodyContainer'>",
             "<div class='notebookFor'>Notebook for</div>",
@@ -353,6 +353,7 @@ def process_pair(book_file, annotation_file, script_dir, output_dir, quiet=False
     )
 
     json_file = output_dir / (annotation_file.name + ".json")
+    source_id = derive_source_id(book_file, annotation_file)
 
     # Count annotations from the krds JSON before extraction — this
     # gives us counts even if the book extraction fails (e.g. DRM).
@@ -380,7 +381,7 @@ def process_pair(book_file, annotation_file, script_dir, output_dir, quiet=False
                 try:
                     nh, nn = _format_azw3_output(
                         result.stdout, book_file, output_dir, fmt,
-                        title=title, quiet=quiet)
+                        title=title, quiet=quiet, source_id=source_id)
                     n_highlights, n_notes = nh, nn
                 except (json.JSONDecodeError, KeyError) as e:
                     print(f"Warning: failed to parse AZW3 extraction output: {e}",
@@ -410,7 +411,7 @@ def process_pair(book_file, annotation_file, script_dir, output_dir, quiet=False
                 try:
                     nh, nn = _format_azw3_output(
                         result.stdout, book_file, output_dir, fmt,
-                        title=title, quiet=quiet)
+                        title=title, quiet=quiet, source_id=source_id)
                     n_highlights, n_notes = nh, nn
                 except (json.JSONDecodeError, KeyError) as e:
                     print(f"Warning: failed to parse MOBI extraction output: {e}",
@@ -430,7 +431,8 @@ def process_pair(book_file, annotation_file, script_dir, output_dir, quiet=False
                        str(script_dir / "extract_highlights_kfxlib.py"),
                        str(json_file), str(book_file),
                        "--output-dir", str(output_dir),
-                       "--format", fmt]
+                       "--format", fmt,
+                       "--source-id", source_id]
         if quiet:
             extract_cmd.append("--quiet")
         if title:
