@@ -486,18 +486,10 @@ def main():
 
     output_file = output_dir / output_name
 
-    # Handle name collisions by appending -2, -3, etc.
-    if output_file.exists():
-        original_name = output_name
-        counter = 2
-        while True:
-            collision_name = f"{safe_title}-{counter}{ext}"
-            output_file = output_dir / collision_name
-            if not output_file.exists():
-                if not args.quiet:
-                    print(f"Note: {original_name} exists, using {collision_name}", file=sys.stderr)
-                break
-            counter += 1
+    # Overwrite in place: re-extraction regenerates the full highlight set,
+    # so the existing file for this title is replaced rather than duplicated.
+    if output_file.exists() and not args.quiet:
+        print(f"Note: overwriting {output_name}", file=sys.stderr)
     authors = meta.authors or []
     generators = {
         "html": generate_html,

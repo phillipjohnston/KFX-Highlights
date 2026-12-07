@@ -235,19 +235,10 @@ def _format_azw3_output(result_json, book_file, output_dir, fmt, title=None, qui
     output_name = safe_title + ext
     output_file = output_dir / output_name
 
-    # Handle name collisions
-    if output_file.exists():
-        original_name = output_name
-        counter = 2
-        while True:
-            collision_name = f"{safe_title}-{counter}{ext}"
-            output_file = output_dir / collision_name
-            if not output_file.exists():
-                if not quiet:
-                    print(f"Note: {original_name} exists, using {collision_name}",
-                          file=sys.stderr)
-                break
-            counter += 1
+    # Overwrite in place: re-extraction regenerates the full highlight set,
+    # so the existing file for this title is replaced rather than duplicated.
+    if output_file.exists() and not quiet:
+        print(f"Note: overwriting {output_name}", file=sys.stderr)
 
     if fmt == "json":
         with open(output_file, "w", encoding="utf-8") as f:

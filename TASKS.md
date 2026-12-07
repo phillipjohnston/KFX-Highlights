@@ -47,6 +47,8 @@ This mismatch means `--skip-existing` checks for a different filename than what 
 
 For reliable incremental processing, use `--kindle` mode which maintains a sync state file (`.sync_state.json`) that tracks processed books by their actual metadata rather than filenames.
 
+**Update (2026-12-07)**: Collision numbering has been removed — output files are now overwritten in place, so re-extracting a book updates its existing file instead of creating `-2`, `-3`, … copies. Trade-off: two *different* books with identical titles now write to the same file (last one wins). Option B below would address that if it ever matters.
+
 **Proposed Solutions for Discussion**:
 
 **Option A: Add sync state tracking to bulk mode**
